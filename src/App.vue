@@ -1,7 +1,7 @@
 <script setup>
-import HomeView from './views/HomeView.vue'
+// 根组件只负责渲染路由出口
 </script>
 
 <template>
-  <HomeView />
+  <router-view />
 </template>
