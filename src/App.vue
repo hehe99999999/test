@@ -1,7 +1,7 @@
 <script setup>
-// 根组件只负责渲染路由出口
+import { RouterView } from 'vue-router'
 </script>
 
 <template>
-  <router-view />
+  <RouterView />
 </template>

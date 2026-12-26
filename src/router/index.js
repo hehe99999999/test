@@ -1,19 +1,30 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { routes } from './routes'
+import HomeView from '../views/HomeView.vue'
+import AccountView from '../components/AccountView.vue'
+import PlaceholderPage from '../components/PlaceholderPage.vue'
 
-const APP_TITLE = '个人空间'
+const routes = [
+  {
+    path: '/',
+    component: HomeView,
+    children: [
+      // 默认首页
+      { path: '', name: 'home', component: PlaceholderPage, props: { title: '首页' } },
+      // 账号管理
+      { path: 'account', name: 'account', component: AccountView },
+      // 其余菜单统一走占位页
+      { path: 'common', name: 'common', component: PlaceholderPage, props: { title: '常用' } },
+      { path: 'apps', name: 'apps', component: PlaceholderPage, props: { title: '应用中心' } },
+      { path: 'courses', name: 'courses', component: PlaceholderPage, props: { title: '课程' } },
+      { path: 'micro', name: 'micro', component: PlaceholderPage, props: { title: '微专业报名' } },
+      { path: 'notes', name: 'notes', component: PlaceholderPage, props: { title: '笔记' } },
+      { path: 'cloud', name: 'cloud', component: PlaceholderPage, props: { title: '云盘' } }
+    ]
+  },
+  { path: '/:pathMatch(.*)*', redirect: '/' }
+]
 
-const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
-  routes,
-  // 前进/后退恢复原滚动位置，普通跳转回到顶部
-  scrollBehavior: (to, from, savedPosition) => savedPosition || { top: 0, left: 0 }
+export default createRouter({
+  history: createWebHistory(),
+  routes
 })
-
-// 统一由路由驱动页面标题（如「密码管理 - 个人空间」）
-router.afterEach((to) => {
-  const title = to.meta && to.meta.title
-  document.title = title ? `${title} - ${APP_TITLE}` : APP_TITLE
-})
-
-export default router

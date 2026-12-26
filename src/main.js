@@ -8,7 +8,4 @@ import router from './router'
 import './styles/main.css'
 import './styles/account.css'
 
-createApp(App)
-  .use(router)
-  .use(ElementPlus, { locale: zhCn })
-  .mount('#app')
+createApp(App).use(ElementPlus, { locale: zhCn }).use(router).mount('#app')

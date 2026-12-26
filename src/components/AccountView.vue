@@ -1,6 +1,10 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { UserFilled, WarningFilled } from '@element-plus/icons-vue'
+import {
+  getProfile, updatePassword, saveAvatarApi,
+  deactivateAccount, switchLanguage, resetPassword
+} from '../api/user'
 
 const tabs = [
   { target: 'tab-basic', label: '基本资料' },
@@ -11,6 +15,7 @@ const tabs = [
 ]
 
 const activeTab = ref('tab-basic')
+const profile = ref({ name: '', id: '', gender: 'male', phone: '', units: [] })
 const gender = ref('male')
 const avatarPreview = ref('/resource/头像.png')
 const avatarUpload = ref(null)
@@ -20,97 +25,104 @@ const confirmPwd = ref('')
 const verificationCode = ref('')
 const selectedLang = ref('zh')
 const modalVisible = ref(false)
-
 const toastVisible = ref(false)
 const toastMessage = ref('操作提示')
 
-// 通用 Toast 提示
 function showToast(message) {
   toastMessage.value = message
   toastVisible.value = true
-  setTimeout(() => {
-    toastVisible.value = false
-  }, 2500) // 2.5秒后自动消失
+  setTimeout(() => { toastVisible.value = false }, 2500)
 }
 
-// Tab 切换
-function selectTab(targetId) {
-  if (!targetId) return
-  activeTab.value = targetId
-}
+function selectTab(targetId) { activeTab.value = targetId }
 
-// 头像上传与保存同步
-function chooseAvatar() {
-  avatarUpload.value?.click()
-}
+function chooseAvatar() { avatarUpload.value?.click() }
 
 function onAvatarChange(event) {
   const file = event.target.files[0]
   if (file) {
     const reader = new FileReader()
-    reader.onload = function (loadEvent) {
-      avatarPreview.value = loadEvent.target.result
-    }
+    reader.onload = e => { avatarPreview.value = e.target.result }
     reader.readAsDataURL(file)
   }
 }
 
-function saveAvatar() {
-  const newAvatarUrl = avatarPreview.value
-  // 将更新通知给父窗口（保留原版 postMessage 逻辑）
-  window.parent.postMessage({ type: 'AVATAR_UPDATED', avatarUrl: newAvatarUrl }, '*')
-  showToast('头像保存成功！')
+// 保存头像：调 mock 接口 + postMessage 通知父窗口
+async function saveAvatar() {
+  try {
+    await saveAvatarApi(avatarPreview.value)
+    window.parent.postMessage({ type: 'AVATAR_UPDATED', avatarUrl: avatarPreview.value }, '*')
+    showToast('头像保存成功！')
+  } catch { showToast('保存失败') }
 }
 
-// 密码逻辑
-function modifyPassword() {
-  const oldPassword = oldPwd.value
-  const newPassword = newPwd.value
-  const confirmPassword = confirmPwd.value
-
-  if (!oldPassword || !newPassword || !confirmPassword) return showToast('密码不能为空！')
-  if (oldPassword === newPassword) return showToast('新密码不能与旧密码相同！')
-  if (newPassword !== confirmPassword) return showToast('两次输入的新密码不一致！')
-
-  showToast('密码修改成功！')
-  oldPwd.value = ''
-  newPwd.value = ''
-  confirmPwd.value = ''
+// 修改密码：走 mock 接口
+async function modifyPassword() {
+  if (!oldPwd.value || !newPwd.value || !confirmPwd.value) return showToast('密码不能为空！')
+  if (oldPwd.value === newPwd.value) return showToast('新密码不能与旧密码相同！')
+  if (newPwd.value !== confirmPwd.value) return showToast('两次输入的新密码不一致！')
+  try {
+    const { data } = await updatePassword({
+      oldPwd: oldPwd.value, newPwd: newPwd.value, confirmPwd: confirmPwd.value
+    })
+    showToast(data.message)
+    oldPwd.value = newPwd.value = confirmPwd.value = ''
+  } catch (e) {
+    showToast(e.response?.data?.message || '修改失败')
+  }
 }
 
-// 忘记密码切换
-function openForgotPassword() {
-  activeTab.value = 'tab-forgot-pwd'
+function openForgotPassword() { activeTab.value = 'tab-forgot-pwd' }
+function backToPassword() { activeTab.value = 'tab-password' }
+function openModal() { modalVisible.value = true }
+function closeModal() { modalVisible.value = false }
+
+async function confirmDeactivate() {
+  try {
+    const { data } = await deactivateAccount()
+    showToast(data.message)
+    closeModal()
+  } catch (e) {
+    showToast(e.response?.data?.message || '注销失败')
+  }
 }
 
-function backToPassword() {
-  activeTab.value = 'tab-password'
+// 重置密码：走 mock 接口
+async function submitReset() {
+  if (!verificationCode.value) return showToast('请输入验证码！')
+  try {
+    const { data } = await resetPassword(verificationCode.value)
+    showToast(data.message)
+    activeTab.value = 'tab-password'
+  } catch (e) {
+    showToast(e.response?.data?.message || '重置失败')
+  }
 }
 
-// 注销弹窗
-function openModal() {
-  modalVisible.value = true
+async function saveLanguage() {
+  try {
+    const { data } = await switchLanguage(selectedLang.value)
+    showToast(data.message)
+    activeTab.value = 'tab-basic'
+  } catch (e) {
+    showToast(e.response?.data?.message || '保存失败')
+  }
 }
 
-function closeModal() {
-  modalVisible.value = false
-}
-
-function confirmDeactivate() {
-  showToast('账号已注销 (演示)')
-  closeModal()
-}
-
-// 语言切换
-function saveLanguage() {
-  showToast(selectedLang.value === 'en' ? 'Language switched to English!' : '语言已切换！')
-  activeTab.value = 'tab-basic'
-}
-
-onMounted(() => {
-  // 初始化头像预览
+onMounted(async () => {
+  // 初始化头像
   const savedAvatar = localStorage.getItem('userAvatar')
   if (savedAvatar) avatarPreview.value = savedAvatar
+
+  // 拉取用户信息
+  try {
+    const { data } = await getProfile()
+    profile.value = data
+    gender.value = data.gender
+    if (data.avatar && !savedAvatar) avatarPreview.value = data.avatar
+  } catch (e) {
+    showToast(e.response?.data?.message || '获取用户信息失败')
+  }
 })
 </script>
 
@@ -138,8 +150,8 @@ onMounted(() => {
     </div>
 
     <div id="tab-basic" class="tab-content" :class="{ active: activeTab === 'tab-basic' }">
-      <div class="form-row"><label>姓名</label><span>贺梓涵</span></div>
-      <div class="form-row"><label>id</label><span>301692714</span></div>
+      <div class="form-row"><label>姓名</label><span>{{ profile.name }}</span></div>
+      <div class="form-row"><label>id</label><span>{{ profile.id }}</span></div>
       <div class="form-row">
         <label>性别</label>
         <el-radio-group v-model="gender" class="radio-group">
@@ -150,7 +162,7 @@ onMounted(() => {
       <div class="form-row">
         <label>手机号</label>
         <span>
-          177****0053
+          {{ profile.phone }}
           <a href="javascript:void(0)" class="modify-link">修改</a>
         </span>
       </div>
@@ -160,9 +172,9 @@ onMounted(() => {
       </div>
 
       <div class="unit-list">
-        <div class="unit-item">
-          <div class="unit-name">重庆理工大学</div>
-          <div class="unit-desc">学号/工号:12523020119</div>
+        <div class="unit-item" v-for="u in profile.units" :key="u.name">
+          <div class="unit-name">{{ u.name }}</div>
+          <div class="unit-desc">{{ u.desc }}</div>
         </div>
       </div>
     </div>
@@ -210,14 +222,14 @@ onMounted(() => {
         <h3>找回密码</h3>
         <div class="input-group">
           <label>手机号：</label>
-          <input type="text" value="177****0053" disabled>
+          <input type="text" :value="profile.phone" disabled>
         </div>
         <div class="input-group">
           <label>验证码：</label>
           <input v-model="verificationCode" type="text" placeholder="模拟验证码">
         </div>
         <div class="pwd-actions">
-          <button class="btn-primary">重置密码</button>
+          <button class="btn-primary" @click="submitReset">重置密码</button>
           <button id="btn-back-pwd" class="btn-secondary" @click="backToPassword">返回</button>
         </div>
       </div>
